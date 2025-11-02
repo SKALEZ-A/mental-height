@@ -1,0 +1,734 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AccountType {
+  CLIENT
+  PROVIDER
+  BUSINESS
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+model User {
+  id                   String       @id @default(uuid())
+  email                String       @unique
+  passwordHash         String
+  firstName            String
+  lastName             String
+  phoneNumber          String?
+  accountType          AccountType
+  emailVerified        Boolean      @default(false)
+  phoneVerified        Boolean      @default(false)
+  twoFactorEnabled     Boolean      @default(false)
+  twoFactorSecret      String?
+  web3Address          String?
+  status               UserStatus   @default(ACTIVE)
+  suspendedUntil       DateTime?
+  suspensionReason     String?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  lastLoginAt          DateTime?
+  
+  providerProfile      ServiceProviderProfile?
+  clientProfile        ClientProfile?
+  businessAccount      BusinessAccount?
+  servicesProvided     Service[]    @relation("ProviderServices")
+  serviceRequests      ServiceRequest[]
+  bidsReceived         Bid[]        @relation("ProviderBids")
+  bookingsAsClient     Booking[]    @relation("ClientBookings")
+  bookingsAsProvider   Booking[]    @relation("ProviderBookings")
+  paymentsAsPayer      Payment[]    @relation("PayerPayments")
+  paymentsAsPayee      Payment[]    @relation("PayeePayments")
+  timeBankAccount      TimeBankAccount?
+  reviewsGiven         Review[]     @relation("ReviewerReviews")
+  reviewsReceived      Review[]     @relation("RevieweeReviews")
+  reputationScore      ReputationScore?
+  conversations        ConversationParticipant[]
+  notifications        Notification[]
+  disputesRaised       Dispute[]    @relation("DisputeRaiser")
+  disputesAgainst      Dispute[]    @relation("DisputeDefendant")
+  badges               UserBadge[]
+  
+  @@index([email])
+  @@index([accountType])
+  @@index([status])
+}
+
+model ServiceProviderProfile {
+  userId               String       @id
+  user                 User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bio                  String?
+  tagline              String?
+  serviceCategories    String[]
+  hourlyRate           Decimal?     @db.Decimal(10, 2)
+  currency             String       @default("USD")
+  serviceRadius        Int?
+  yearsOfExperience    Int?
+  languages            String[]
+  responseTime         Int?
+  completionRate       Decimal?     @db.Decimal(5, 2)
+  acceptsTimeCredits   Boolean      @default(true)
+  insuranceVerified    Boolean      @default(false)
+  backgroundCheckVerified Boolean   @default(false)
+  businessLicense      String?
+  taxId                String?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  
+  portfolioItems       PortfolioItem[]
+  skills               Skill[]
+  certifications       Certification[]
+}
+
+model ClientProfile {
+  userId               String       @id
+  user                 User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  preferredCategories  String[]
+  savedProviders       String[]
+  preferredPaymentMethod String?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+}
+
+model BusinessAccount {
+  id                   String       @id @default(uuid())
+  userId               String       @unique
+  user                 User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  businessName         String
+  businessType         String
+  taxId                String
+  subscriptionTier     String       @default("basic")
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  
+  teamMembers          TeamMember[]
+}
+
+model TeamMember {
+  id                   String       @id @default(uuid())
+  businessAccountId    String
+  businessAccount      BusinessAccount @relation(fields: [businessAccountId], references: [id], onDelete: Cascade)
+  userId               String
+  role                 String
+  permissions          String[]
+  joinedAt             DateTime     @default(now())
+  
+  @@unique([businessAccountId, userId])
+}
+
+model PortfolioItem {
+  id                   String       @id @default(uuid())
+  providerId           String
+  provider             ServiceProviderProfile @relation(fields: [providerId], references: [userId], onDelete: Cascade)
+  title                String
+  description          String
+  category             String
+  images               String[]
+  videos               String[]
+  completionDate       DateTime
+  clientTestimonial    String?
+  featured             Boolean      @default(false)
+  createdAt            DateTime     @default(now())
+}
+
+model Skill {
+  id                   String       @id @default(uuid())
+  providerId           String
+  provider             ServiceProviderProfile @relation(fields: [providerId], references: [userId], onDelete: Cascade)
+  name                 String
+  category             String
+  level                String
+  yearsOfExperience    Int
+  verified             Boolean      @default(false)
+  verificationDate     DateTime?
+  endorsements         Int          @default(0)
+  createdAt            DateTime     @default(now())
+}
+
+model Certification {
+  id                   String       @id @default(uuid())
+  providerId           String
+  provider             ServiceProviderProfile @relation(fields: [providerId], references: [userId], onDelete: Cascade)
+  name                 String
+  issuingOrganization  String
+  issueDate            DateTime
+  expiryDate           DateTime?
+  credentialId         String
+  credentialUrl        String?
+  verified             Boolean      @default(false)
+  documentUrl          String
+  createdAt            DateTime     @default(now())
+}
+
+enum PricingType {
+  HOURLY
+  FIXED
+  PACKAGE
+  SUBSCRIPTION
+}
+
+enum LocationType {
+  ON_SITE
+  REMOTE
+  BOTH
+}
+
+model Service {
+  id                   String       @id @default(uuid())
+  providerId           String
+  provider             User         @relation("ProviderServices", fields: [providerId], references: [id], onDelete: Cascade)
+  title                String
+  description          String
+  category             String
+  subcategory          String?
+  tags                 String[]
+  pricingType          PricingType
+  basePrice            Decimal      @db.Decimal(10, 2)
+  currency             String       @default("USD")
+  timeCreditsAccepted  Boolean      @default(false)
+  timeCreditsRate      Decimal?     @db.Decimal(10, 2)
+  duration             Int?
+  locationType         LocationType
+  latitude             Decimal?     @db.Decimal(10, 8)
+  longitude            Decimal?     @db.Decimal(11, 8)
+  images               String[]
+  videos               String[]
+  featured             Boolean      @default(false)
+  active               Boolean      @default(true)
+  viewCount            Int          @default(0)
+  bookingCount         Int          @default(0)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  
+  bookings             Booking[]
+  
+  @@index([providerId])
+  @@index([category])
+  @@index([active])
+}
+
+enum ServiceRequestStatus {
+  OPEN
+  BIDDING
+  ACCEPTED
+  COMPLETED
+  CANCELLED
+}
+
+enum Urgency {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+model ServiceRequest {
+  id                   String       @id @default(uuid())
+  clientId             String
+  client               User         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  title                String
+  description          String
+  category             String
+  latitude             Decimal?     @db.Decimal(10, 8)
+  longitude            Decimal?     @db.Decimal(11, 8)
+  budgetMin            Decimal?     @db.Decimal(10, 2)
+  budgetMax            Decimal?     @db.Decimal(10, 2)
+  currency             String       @default("USD")
+  urgency              Urgency
+  status               ServiceRequestStatus @default(OPEN)
+  attachments          String[]
+  createdAt            DateTime     @default(now())
+  expiresAt            DateTime?
+  updatedAt            DateTime     @updatedAt
+  
+  bids                 Bid[]
+  bookings             Booking[]
+  
+  @@index([clientId])
+  @@index([status])
+  @@index([category])
+}
+
+enum BidStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+model Bid {
+  id                   String       @id @default(uuid())
+  serviceRequestId     String
+  serviceRequest       ServiceRequest @relation(fields: [serviceRequestId], references: [id], onDelete: Cascade)
+  providerId           String
+  provider             User         @relation("ProviderBids", fields: [providerId], references: [id], onDelete: Cascade)
+  proposedPrice        Decimal      @db.Decimal(10, 2)
+  currency             String       @default("USD")
+  estimatedDuration    Int?
+  message              String?
+  status               BidStatus    @default(PENDING)
+  createdAt            DateTime     @default(now())
+  expiresAt            DateTime?
+  updatedAt            DateTime     @updatedAt
+  
+  @@index([serviceRequestId])
+  @@index([providerId])
+  @@index([status])
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+  DISPUTED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUNDED
+}
+
+model Booking {
+  id                   String       @id @default(uuid())
+  serviceId            String?
+  service              Service?     @relation(fields: [serviceId], references: [id])
+  serviceRequestId     String?
+  serviceRequest       ServiceRequest? @relation(fields: [serviceRequestId], references: [id])
+  clientId             String
+  client               User         @relation("ClientBookings", fields: [clientId], references: [id], onDelete: Cascade)
+  providerId           String
+  provider             User         @relation("ProviderBookings", fields: [providerId], references: [id], onDelete: Cascade)
+  status               BookingStatus @default(PENDING)
+  scheduledDate        DateTime
+  duration             Int
+  locationType         LocationType?
+  locationAddress      String?
+  latitude             Decimal?     @db.Decimal(10, 8)
+  longitude            Decimal?     @db.Decimal(11, 8)
+  basePrice            Decimal      @db.Decimal(10, 2)
+  discountAmount       Decimal      @default(0) @db.Decimal(10, 2)
+  timeCredits          Decimal      @default(0) @db.Decimal(10, 2)
+  totalAmount          Decimal      @db.Decimal(10, 2)
+  currency             String       @default("USD")
+  paymentStatus        PaymentStatus @default(PENDING)
+  notes                String?
+  attachments          String[]
+  confirmationCode     String       @unique
+  parentBookingId      String?
+  parentBooking        Booking?     @relation("RecurringBookings", fields: [parentBookingId], references: [id])
+  recurringBookings    Booking[]    @relation("RecurringBookings")
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  completedAt          DateTime?
+  cancelledAt          DateTime?
+  
+  payments             Payment[]
+  escrow               EscrowAccount?
+  reviews              Review[]
+  disputes             Dispute[]
+  timeCreditTransactions TimeCreditTransaction[]
+  
+  @@index([clientId])
+  @@index([providerId])
+  @@index([status])
+  @@index([scheduledDate])
+  @@index([confirmationCode])
+}
+
+enum PaymentMethodType {
+  CREDIT_CARD
+  DEBIT_CARD
+  BANK_ACCOUNT
+  PAYPAL
+  CRYPTO
+}
+
+model Payment {
+  id                   String       @id @default(uuid())
+  bookingId            String
+  booking              Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  payerId              String
+  payer                User         @relation("PayerPayments", fields: [payerId], references: [id], onDelete: Cascade)
+  payeeId              String
+  payee                User         @relation("PayeePayments", fields: [payeeId], references: [id], onDelete: Cascade)
+  amount               Decimal      @db.Decimal(10, 2)
+  currency             String       @default("USD")
+  paymentMethodType    PaymentMethodType
+  paymentProvider      String?
+  transactionId        String?
+  status               String       @default("pending")
+  platformFee          Decimal?     @db.Decimal(10, 2)
+  processingFee        Decimal?     @db.Decimal(10, 2)
+  netAmount            Decimal?     @db.Decimal(10, 2)
+  createdAt            DateTime     @default(now())
+  completedAt          DateTime?
+  
+  @@index([bookingId])
+  @@index([payerId])
+  @@index([payeeId])
+  @@index([status])
+}
+
+enum EscrowStatus {
+  CREATED
+  FUNDED
+  RELEASED
+  REFUNDED
+  DISPUTED
+}
+
+model EscrowAccount {
+  id                   String       @id @default(uuid())
+  bookingId            String       @unique
+  booking              Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  clientId             String
+  providerId           String
+  amount               Decimal      @db.Decimal(10, 2)
+  currency             String       @default("USD")
+  status               EscrowStatus @default(CREATED)
+  smartContractAddress String?
+  blockchainTxHash     String?
+  autoReleaseDays      Int          @default(7)
+  requiresApproval     Boolean      @default(true)
+  createdAt            DateTime     @default(now())
+  fundedAt             DateTime?
+  releasedAt           DateTime?
+  
+  milestones           EscrowMilestone[]
+  
+  @@index([bookingId])
+  @@index([status])
+}
+
+enum MilestoneStatus {
+  PENDING
+  COMPLETED
+  APPROVED
+  RELEASED
+}
+
+model EscrowMilestone {
+  id                   String       @id @default(uuid())
+  escrowId             String
+  escrow               EscrowAccount @relation(fields: [escrowId], references: [id], onDelete: Cascade)
+  description          String
+  amount               Decimal      @db.Decimal(10, 2)
+  percentage           Decimal?     @db.Decimal(5, 2)
+  dueDate              DateTime?
+  status               MilestoneStatus @default(PENDING)
+  completedAt          DateTime?
+  approvedAt           DateTime?
+  releasedAt           DateTime?
+  
+  @@index([escrowId])
+}
+
+model TimeBankAccount {
+  userId               String       @id
+  user                 User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  balance              Decimal      @default(0) @db.Decimal(10, 2)
+  pendingCredits       Decimal      @default(0) @db.Decimal(10, 2)
+  totalEarned          Decimal      @default(0) @db.Decimal(10, 2)
+  totalSpent           Decimal      @default(0) @db.Decimal(10, 2)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  
+  transactionsFrom     TimeCreditTransaction[] @relation("FromUser")
+  transactionsTo       TimeCreditTransaction[] @relation("ToUser")
+}
+
+enum TimeCreditTransactionType {
+  EARN
+  SPEND
+  TRANSFER
+  ADJUSTMENT
+}
+
+enum TimeCreditTransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REVERSED
+}
+
+model TimeCreditTransaction {
+  id                   String       @id @default(uuid())
+  fromUserId           String?
+  fromUser             TimeBankAccount? @relation("FromUser", fields: [fromUserId], references: [userId])
+  toUserId             String?
+  toUser               TimeBankAccount? @relation("ToUser", fields: [toUserId], references: [userId])
+  amount               Decimal      @db.Decimal(10, 2)
+  type                 TimeCreditTransactionType
+  bookingId            String?
+  booking              Booking?     @relation(fields: [bookingId], references: [id])
+  communityBankId      String?
+  description          String?
+  status               TimeCreditTransactionStatus @default(PENDING)
+  expiresAt            DateTime?
+  createdAt            DateTime     @default(now())
+  completedAt          DateTime?
+  
+  @@index([fromUserId])
+  @@index([toUserId])
+  @@index([bookingId])
+}
+
+enum ReviewerType {
+  CLIENT
+  PROVIDER
+}
+
+enum ReviewStatus {
+  PENDING
+  PUBLISHED
+  FLAGGED
+  REMOVED
+}
+
+model Review {
+  id                   String       @id @default(uuid())
+  bookingId            String
+  booking              Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  reviewerId           String
+  reviewer             User         @relation("ReviewerReviews", fields: [reviewerId], references: [id], onDelete: Cascade)
+  revieweeId           String
+  reviewee             User         @relation("RevieweeReviews", fields: [revieweeId], references: [id], onDelete: Cascade)
+  reviewerType         ReviewerType
+  overallRating        Decimal      @db.Decimal(3, 2)
+  qualityRating        Decimal?     @db.Decimal(3, 2)
+  punctualityRating    Decimal?     @db.Decimal(3, 2)
+  communicationRating  Decimal?     @db.Decimal(3, 2)
+  valueRating          Decimal?     @db.Decimal(3, 2)
+  comment              String?
+  photos               String[]
+  videos               String[]
+  verifiedPurchase     Boolean      @default(true)
+  helpfulCount         Int          @default(0)
+  notHelpfulCount      Int          @default(0)
+  status               ReviewStatus @default(PENDING)
+  moderationNotes      String?
+  sentimentScore       Decimal?     @db.Decimal(5, 4)
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  
+  response             ReviewResponse?
+  
+  @@index([bookingId])
+  @@index([reviewerId])
+  @@index([revieweeId])
+  @@index([status])
+}
+
+model ReviewResponse {
+  id                   String       @id @default(uuid())
+  reviewId             String       @unique
+  review               Review       @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  providerId           String
+  comment              String
+  createdAt            DateTime     @default(now())
+  
+  @@index([reviewId])
+}
+
+enum TrustLevel {
+  NEW
+  BRONZE
+  SILVER
+  GOLD
+  PLATINUM
+}
+
+model ReputationScore {
+  userId               String       @id
+  user                 User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  overallScore         Decimal      @default(0) @db.Decimal(5, 2)
+  reviewScore          Decimal      @default(0) @db.Decimal(5, 2)
+  completionRate       Decimal      @default(0) @db.Decimal(5, 2)
+  responseTimeScore    Decimal      @default(0) @db.Decimal(5, 2)
+  verificationScore    Decimal      @default(0) @db.Decimal(5, 2)
+  experienceScore      Decimal      @default(0) @db.Decimal(5, 2)
+  disputeScore         Decimal      @default(0) @db.Decimal(5, 2)
+  trustLevel           TrustLevel   @default(NEW)
+  totalReviews         Int          @default(0)
+  averageRating        Decimal      @default(0) @db.Decimal(3, 2)
+  blockchainRecords    String[]
+  lastUpdated          DateTime     @default(now())
+  createdAt            DateTime     @default(now())
+  
+  events               ReputationEvent[]
+}
+
+enum ReputationEventType {
+  REVIEW
+  COMPLETION
+  VERIFICATION
+  DISPUTE
+  FRAUD
+}
+
+model ReputationEvent {
+  id                   String       @id @default(uuid())
+  userId               String
+  user                 ReputationScore @relation(fields: [userId], references: [userId], onDelete: Cascade)
+  eventType            ReputationEventType
+  impact               Decimal      @db.Decimal(5, 2)
+  blockchainTxHash     String?
+  createdAt            DateTime     @default(now())
+  
+  @@index([userId])
+  @@index([eventType])
+}
+
+enum BadgeCategory {
+  VERIFICATION
+  ACHIEVEMENT
+  SKILL
+  MILESTONE
+}
+
+model Badge {
+  id                   String       @id @default(uuid())
+  name                 String
+  description          String?
+  icon                 String?
+  category             BadgeCategory
+  createdAt            DateTime     @default(now())
+  
+  userBadges           UserBadge[]
+}
+
+model UserBadge {
+  userId               String
+  user                 User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badgeId              String
+  badge                Badge        @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+  earnedAt             DateTime     @default(now())
+  expiresAt            DateTime?
+  
+  @@id([userId, badgeId])
+  @@index([userId])
+}
+
+enum ConversationType {
+  DIRECT
+  GROUP
+  SUPPORT
+}
+
+model Conversation {
+  id                   String       @id @default(uuid())
+  type                 ConversationType @default(DIRECT)
+  bookingId            String?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+  
+  participants         ConversationParticipant[]
+}
+
+model ConversationParticipant {
+  conversationId       String
+  conversation         Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  userId               String
+  user                 User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  unreadCount          Int          @default(0)
+  lastReadAt           DateTime?
+  joinedAt             DateTime     @default(now())
+  
+  @@id([conversationId, userId])
+  @@index([userId])
+}
+
+enum NotificationPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+model Notification {
+  id                   String       @id @default(uuid())
+  userId               String
+  user                 User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type                 String
+  title                String
+  body                 String
+  channels             String[]
+  priority             NotificationPriority @default(NORMAL)
+  read                 Boolean      @default(false)
+  delivered            Boolean      @default(false)
+  scheduledFor         DateTime?
+  expiresAt            DateTime?
+  createdAt            DateTime     @default(now())
+  readAt               DateTime?
+  
+  @@index([userId])
+  @@index([read])
+  @@index([type])
+}
+
+enum DisputeStatus {
+  OPEN
+  INVESTIGATING
+  MEDIATION
+  RESOLVED
+  CLOSED
+}
+
+model Dispute {
+  id                   String       @id @default(uuid())
+  bookingId            String
+  booking              Booking      @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  raisedById           String
+  raisedBy             User         @relation("DisputeRaiser", fields: [raisedById], references: [id], onDelete: Cascade)
+  againstUserId        String
+  againstUser          User         @relation("DisputeDefendant", fields: [againstUserId], references: [id], onDelete: Cascade)
+  category             String?
+  description          String
+  evidence             String[]
+  desiredOutcome       String?
+  status               DisputeStatus @default(OPEN)
+  resolution           String?
+  resolvedById         String?
+  createdAt            DateTime     @default(now())
+  resolvedAt           DateTime?
+  
+  @@index([bookingId])
+  @@index([raisedById])
+  @@index([status])
+}
+
+model SystemConfig {
+  key                  String       @id
+  description          String?
+  updatedAt            DateTime     @updatedAt
+}
+
+model AuditLog {
+  id                   String       @id @default(uuid())
+  userId               String?
+  action               String
+  entityType           String?
+  entityId             String?
+  ipAddress            String?
+  userAgent            String?
+  createdAt            DateTime     @default(now())
+  
+  @@index([userId])
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}

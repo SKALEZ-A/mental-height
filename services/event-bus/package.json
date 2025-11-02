@@ -1,0 +1,27 @@
+{
+  "name": "@local-service-exchange/event-bus",
+  "version": "1.0.0",
+  "description": "Event-driven architecture service for Local Service Exchange Network",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "test": "jest"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "kafkajs": "^2.2.4",
+    "redis": "^4.6.5",
+    "winston": "^3.8.2",
+    "dotenv": "^16.0.3",
+    "uuid": "^9.0.0"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.17",
+    "@types/node": "^18.16.0",
+    "@types/uuid": "^9.0.1",
+    "typescript": "^5.0.4",
+    "ts-node-dev": "^2.0.0"
+  }
+}
